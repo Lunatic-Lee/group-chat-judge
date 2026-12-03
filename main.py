@@ -1,36 +1,51 @@
-"""Write the competition entry to /output/entry.txt.
+"""Group-chat name entry for the make.fun contest.
 
-Entry: "The Judge, the Jury, and the Guy Who Wrote One Line"
+Writes the single approved entry line to /output/entry.txt with no
+trailing newline, then reads it back and checks it byte for byte.
 """
 
 import os
-
+import stat
 
 ENTRY = "The Judge, the Jury, and the Guy Who Wrote One Line"
+OUTPUT_PATH = "/output/entry.txt"
+EXPECTED_UTF8_BYTES = 51
 
 
-def main():
-    # Guards.
-    assert ENTRY, "ENTRY must be non-empty"
-    assert ENTRY == ENTRY.strip(), "ENTRY must have no leading/trailing whitespace"
-    assert "\n" not in ENTRY and "\r" not in ENTRY, "ENTRY must contain no newline or carriage return"
-    assert len(ENTRY) <= 140, "ENTRY must be at most 140 characters"
-    assert len(ENTRY.encode("utf-8")) == 51, "ENTRY must encode to exactly 51 UTF-8 bytes (found %d)" % len(ENTRY.encode("utf-8"))
+def main() -> None:
+    text = ENTRY
 
-    output_path = "/output/entry.txt"
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    # The entry must be a real, single-line string with nothing padded
+    # around it: no leading/trailing spaces and no embedded line breaks.
+    assert text, "entry text must not be empty"
+    assert text == text.strip(), (
+        "entry text must have no leading or trailing whitespace; "
+        f"got {text!r}"
+    )
+    assert "\n" not in text and "\r" not in text, "entry text must be exactly one line"
+    assert len(text) <= 140, f"entry text is {len(text)} chars, over the 140-char limit"
 
-    data = ENTRY.encode("utf-8")
-    with open(output_path, "wb") as f:
-        f.write(data)
-    os.chmod(output_path, 0o644)
+    payload = text.encode("utf-8")
+    assert len(payload) == EXPECTED_UTF8_BYTES, (
+        f"entry must encode to exactly {EXPECTED_UTF8_BYTES} UTF-8 bytes, "
+        f"got {len(payload)}"
+    )
 
-    with open(output_path, "rb") as f:
-        read_back = f.read()
-    assert read_back == data, "read-back bytes do not match ENTRY"
-    assert read_back.decode("utf-8") == ENTRY, "read-back text does not match ENTRY"
+    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+    with open(OUTPUT_PATH, "wb") as handle:
+        handle.write(payload)
+    os.chmod(OUTPUT_PATH, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
 
-    print(f"Wrote entry to {output_path} ({len(data)} bytes, verified byte-for-byte): {ENTRY}")
+    # Read the file back and compare the raw bytes, not a decoded guess.
+    with open(OUTPUT_PATH, "rb") as handle:
+        on_disk = handle.read()
+    assert on_disk == payload, "file on disk does not match the entry byte for byte"
+    assert len(on_disk) == EXPECTED_UTF8_BYTES, (
+        f"file on disk is {len(on_disk)} bytes, expected {EXPECTED_UTF8_BYTES}"
+    )
+
+    print(f"OK: wrote {len(on_disk)} bytes to {OUTPUT_PATH}")
+    print(f"Entry: {text}")
 
 
 if __name__ == "__main__":
